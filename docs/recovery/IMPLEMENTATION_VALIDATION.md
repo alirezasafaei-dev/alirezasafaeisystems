@@ -63,3 +63,7 @@ All 16 relocated private evidence files were present in the expected project dir
 ## 2026-11-26 follow-up
 
 Fresh production dependency and repository secret scans returned 0. The focused Lighthouse, Docker context and runtime validator suite returned 0. A project-contained Docker 29.1.3 daemon started and accepted the build context. The image build stopped at the Docker Hub pull for the pinned Node image with an RBAC access denial (exit 1). No container health or volume claim follows from the context transfer. The legacy tracked SQLite file was inspected read-only. Its five application tables had zero rows and it remains excluded by the build context.
+
+The first exact-commit hosted CI run stopped at Enterprise gate. A full dependency audit identified 1 critical and 14 high advisories, including transitive development tools. After compatible Storybook, Lighthouse, Vite and happy-dom updates plus scoped lockfile remediation, the gate parser recorded zero critical and high advisories, seven moderate and one low. The production-only audit recorded zero advisories. The local full suite still passed 570 tests, with zero failed or skipped. Lint, type-check and build all exited 0.
+
+The updated manually dispatched hosted workflow also builds both Compose targets and checks 503 before migration and 200 after migrating the disposable volume. The workflow uses the hosted Chrome binary when available and keeps Playwright Chromium as its alternative. The independent source review passed. Hosted results must be associated with the exact workflow SHA.

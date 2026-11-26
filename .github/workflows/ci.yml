@@ -78,7 +78,13 @@ jobs:
       - name: Install Playwright Chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-        run: pnpm exec playwright install chromium
+        run: |
+          set -euo pipefail
+          if test -x /usr/bin/google-chrome; then
+            /usr/bin/google-chrome --version
+          else
+            pnpm exec playwright install chromium
+          fi
 
       - name: Browser smoke
         env:
@@ -101,3 +107,39 @@ jobs:
           if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "${GITHUB_WORKSPACE:-}" ]; then
             find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + || true
           fi
+
+  compose-rehearsal:
+    name: Disposable Docker and SQLite rehearsal
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Verify readiness before and after SQLite migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export ASDEV_RUNTIME_ENV_FILE="$RUNNER_TEMP/asdev-compose-rehearsal.env"
+          umask 077
+          printf 'ADMIN_API_TOKEN=%s\nDATABASE_URL=file:/var/lib/my-portfolio/candidate.db\n' \
+            "$(openssl rand -hex 24)" > "$ASDEV_RUNTIME_ENV_FILE"
+          compose=(docker compose -p asdev-ci-rehearsal --profile maintenance)
+          trap '"${compose[@]}" down' EXIT
+          "${compose[@]}" build web db-migrate
+          "${compose[@]}" up -d --no-deps web
+          status=000
+          for attempt in {1..40}; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3000/api/ready) || status=000
+            if [[ "$status" == 503 ]]; then break; fi
+            sleep 2
+          done
+          test "$status" = 503
+          test "$(curl -s -I -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/api/ready)" = 503
+          "${compose[@]}" stop web
+          "${compose[@]}" run --rm --no-deps db-migrate
+          "${compose[@]}" up -d --wait --wait-timeout 120 web
+          curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:3000/api/ready
+          curl -fsSI -o /dev/null --max-time 5 http://127.0.0.1:3000/api/ready
