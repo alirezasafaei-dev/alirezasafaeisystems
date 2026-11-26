@@ -36,3 +36,6 @@
 **/secret_*.md
 **/backups
 **/_ops
+src/__tests__
+src/**/*.test.ts
+src/**/*.test.tsx

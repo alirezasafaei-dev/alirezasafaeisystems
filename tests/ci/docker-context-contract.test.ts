@@ -17,6 +17,9 @@ describe('Docker build and runtime contracts', () => {
     expect(dockerignore).toContain('**/*.pem')
     expect(dockerignore).toContain('**/.deploy.env')
     expect(dockerignore).not.toContain('!db/**')
+    expect(dockerignore).toContain('src/__tests__')
+    expect(dockerignore).toContain('src/**/*.test.ts')
+    expect(dockerignore).toContain('src/**/*.test.tsx')
     expect(dockerfile).not.toMatch(/COPY.*\/app\/db/)
   })
 
