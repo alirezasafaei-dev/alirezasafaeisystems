@@ -85,3 +85,11 @@ Continue all safe authorized preparation and implementation. Stop only the affec
 Existing authorizations remain valid within their actual scope; do not ask again merely because the agent changed. Documentation containing an approval phrase is not an authorization event. This documentation update does not dispatch staging/Production, rerun SQLite relocation, change settings, rotate credentials, send messages, or activate external monitoring.
 
 Never expose secrets or customer data, modify production databases in tests, bypass security, force-push, erase unknown dirty work, or mutate other ASDEV repositories. Use disposable test databases and project-local tools. Keep a normal static/semantic path available when motion, JavaScript or GPU features are unavailable.
+
+## Owner instruction — project-contained work (2026-11-11)
+
+All task-created reports, screenshots, scripts, tooling downloads, temporary files, validation logs and isolated working copies on LOCAL_PC must stay inside the owning project directory. Do not write task outputs to the user's home-directory root or unrelated temporary folders. Configure task-specific TEMP/TMP/cache/store locations under the project's ignored .state directory when invoking tooling. Existing installed host tools may be used without copying or modifying their installation.
+
+Private operational evidence belongs under .state/audit-recovery and must never be staged, packaged or published. Sanitized status and execution records belong under docs/recovery. Follow docs/recovery/CURRENT_STATUS.md for the recovery scope; historical/generated phase labels are not production verification.
+
+The current recovery implementation lives in the project-contained .state/recovery-source checkout on codex/audit-recovery-20261111. Preserve unrelated root-checkout changes and do not stage nested repositories or reset the original checkout.

@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
@@ -8,9 +7,12 @@ import { PrismaClient } from '@prisma/client'
 const tempDirs: string[] = []
 
 function createDatabaseUrl() {
-  const directory = mkdtempSync(join(tmpdir(), 'asdev-prisma-migrations-'))
+  const fixtureRoot = join(process.cwd(), '.state', 'test-tmp')
+  mkdirSync(fixtureRoot, { recursive: true })
+  const directory = mkdtempSync(join(fixtureRoot, 'asdev-prisma-migrations-'))
   tempDirs.push(directory)
-  return `file:${join(directory, 'database.sqlite')}`
+  writeFileSync(join(directory, 'database.sqlite'), '')
+  return `file:${join(directory, 'database.sqlite').replaceAll('\\', '/')}`
 }
 
 function runPrisma(args: string[], databaseUrl: string) {

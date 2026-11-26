@@ -31,6 +31,7 @@ const eslintConfig = [
       "examples/**",
       "node_modules/**",
       ".next/**",
+      ".state/**",
       "out/**",
       "build/**",
       "storybook-static/**",

@@ -12,7 +12,7 @@ function skipDatabaseCheck(): boolean {
 export async function GET(_request: Request) {
   const startedAt = Date.now()
 
-  if (skipDatabaseCheck()) {
+  if (skipDatabaseCheck() && process.env.RUNTIME_ENV_VALIDATION_MODE !== 'container') {
     return NextResponse.json(
       {
         status: 'ready',
@@ -37,7 +37,14 @@ export async function GET(_request: Request) {
   }
 
   try {
-    await db.$queryRaw`SELECT 1`
+    await db.$queryRaw`
+      SELECT BlogPost.seoDescriptionEn, DiscoverItem.lastReviewedAt, Lead.utmContent,
+        Project.published, AnalyticsEvent.metadata, FunnelConversion.id,
+        Skill.id, Experience.id, ContactMessage.id
+      FROM BlogPost, DiscoverItem, Lead, Project, AnalyticsEvent, FunnelConversion,
+        Skill, Experience, ContactMessage
+      LIMIT 0
+    `
     return NextResponse.json(
       {
         status: 'ready',

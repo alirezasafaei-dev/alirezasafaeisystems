@@ -1,3 +1,5 @@
+ > Current recovery status (2026-11-11): [recovery/CURRENT_STATUS.md](recovery/CURRENT_STATUS.md). Historical roadmap completion does not establish current production readiness.
+
 # ASDEV Documentation Index
 
 **Mother repo:** `alirezasafaeisystems` — brand governance, strategy, and agent rules.

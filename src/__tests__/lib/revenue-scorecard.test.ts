@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -16,9 +15,12 @@ let databaseUrl: string
 const packageManager = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 
 beforeAll(async () => {
-  tempDir = mkdtempSync(join(tmpdir(), 'asdev-scorecard-'))
+  const fixtureRoot = join(process.cwd(), '.state', 'test-tmp')
+  mkdirSync(fixtureRoot, { recursive: true })
+  tempDir = mkdtempSync(join(fixtureRoot, 'asdev-scorecard-'))
   previousDatabaseUrl = process.env.DATABASE_URL
-  databaseUrl = `file:${join(tempDir, 'scorecard.db')}`
+  writeFileSync(join(tempDir, 'scorecard.db'), '')
+  databaseUrl = `file:${join(tempDir, 'scorecard.db').replaceAll('\\', '/')}`
   // @ts-expect-error revenue scorecard is an executable ESM script.
   scorecard = await import('../../../scripts/revenue-scorecard.mjs')
 

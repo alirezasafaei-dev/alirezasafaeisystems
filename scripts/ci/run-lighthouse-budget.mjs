@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { basename, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 
@@ -124,7 +125,10 @@ function safeReportName(url, runIndex) {
 
 function runCommand(command, args, options = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(command, args, { stdio: ['inherit', 'pipe', 'pipe'], ...options })
+    const child = spawn(command, args, {
+      stdio: ['inherit', 'pipe', 'pipe'],
+      ...options,
+    })
     let output = ''
     const capture = (stream, destination) => {
       stream?.on('data', (chunk) => {
@@ -148,7 +152,16 @@ export function shouldRetryLighthouseCollection(error, attemptIndex) {
   return attemptIndex === 0 && /\bNO_NAVSTART\b/.test(message)
 }
 
-export async function runLighthouseCollection(args, execute = (commandArgs) => runCommand('pnpm', commandArgs, { env: process.env })) {
+const require = createRequire(import.meta.url)
+
+function executeLighthouse(args) {
+  const manifestPath = require.resolve('lighthouse/package.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const cli = resolve(dirname(manifestPath), manifest.bin.lighthouse)
+  return runCommand(process.execPath, [cli, ...args], { env: process.env })
+}
+
+export async function runLighthouseCollection(args, execute = executeLighthouse) {
   for (let attemptIndex = 0; attemptIndex < 2; attemptIndex += 1) {
     try {
       await execute(args)
@@ -194,7 +207,14 @@ function terminateProcessTree(child) {
   if (!child || child.exitCode !== null || !child.pid) return
   try {
     if (process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM')
-    else child.kill('SIGTERM')
+    else {
+      const result = spawnSync('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5000,
+      })
+      if (result.status !== 0) child.kill('SIGTERM')
+    }
   } catch {
     child.kill('SIGTERM')
   }
@@ -214,11 +234,20 @@ async function runLighthouseBudgetCli() {
   if (!process.env.CHROME_PATH) throw new Error('CHROME_PATH must point to the Hosted Chromium executable')
 
   mkdirSync(outDir, { recursive: true })
+  const firstUrl = new URL(collect.url[0])
+  const loopbackNoProxy = '127.0.0.1,localhost'
   const serverProcess = spawn(collect.startServerCommand, [], {
     shell: true,
     detached: process.platform !== 'win32',
     stdio: 'inherit',
-    env: process.env,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      HOSTNAME: '127.0.0.1',
+      PORT: firstUrl.port || (firstUrl.protocol === 'https:' ? '443' : '80'),
+      NO_PROXY: loopbackNoProxy,
+      no_proxy: loopbackNoProxy,
+    },
   })
 
   const summary = {
@@ -239,7 +268,7 @@ async function runLighthouseBudgetCli() {
       for (let runIndex = 0; runIndex < collect.numberOfRuns; runIndex += 1) {
         const outputPath = resolve(outDir, safeReportName(url, runIndex))
         const chromeFlags = ensureHeadlessChromeFlags(collect.settings?.chromeFlags)
-        const args = ['exec', 'lighthouse', url, '--output=json', `--output-path=${outputPath}`, '--quiet', `--chrome-flags=${chromeFlags}`]
+        const args = [url, '--output=json', `--output-path=${outputPath}`, '--quiet', `--chrome-flags=${chromeFlags}`]
         await runLighthouseCollection(args)
         reports.push(JSON.parse(readFileSync(outputPath, 'utf8')))
         reportPaths.push(outputPath)

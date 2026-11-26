@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ensureHeadlessChromeFlags,
@@ -90,6 +89,7 @@ describe('Lighthouse budget runner contract', () => {
   it('preserves the existing Lighthouse budget thresholds and severities', () => {
     const config = JSON.parse(readFileSync('lighthouserc.json', 'utf8'))
     expect(config.ci.collect.numberOfRuns).toBe(3)
+    expect(config.ci.collect.startServerCommand).toBe('pnpm run build && node .next/standalone/server.js')
     expect(config.ci.assert.assertions).toEqual({
       'categories:performance': ['warn', { minScore: 0.75 }],
       'categories:accessibility': ['error', { minScore: 0.92 }],
@@ -201,25 +201,34 @@ describe('Lighthouse budget runner contract', () => {
   })
 
   it('persists budget-summary.json when Lighthouse collection rejects', async () => {
-    const tempRoot = mkdtempSync(join(tmpdir(), 'asdev-lighthouse-runner-'))
+    const fixtureRoot = resolve('.state/test-tmp')
+    mkdirSync(fixtureRoot, { recursive: true })
+    const tempRoot = mkdtempSync(join(fixtureRoot, 'lighthouse-runner-'))
     try {
       const port = await reservePort()
       const serverScript = join(tempRoot, 'server.cjs')
       const configPath = join(tempRoot, 'lighthouserc.json')
       const outDir = join(tempRoot, 'artifacts')
-      const binDir = join(tempRoot, 'bin')
-      const fakePnpmJs = join(tempRoot, 'fake-pnpm.cjs')
-      mkdirSync(binDir, { recursive: true })
+      const runner = join(tempRoot, 'run-lighthouse-budget.mjs')
+      const packageDir = join(tempRoot, 'node_modules', 'lighthouse')
+      mkdirSync(packageDir, { recursive: true })
+      copyFileSync(resolve('scripts/ci/run-lighthouse-budget.mjs'), runner)
+      writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ bin: { lighthouse: 'cli.cjs' } }))
       writeFileSync(serverScript, `const http = require('node:http')\nconst server = http.createServer((_req, res) => { res.statusCode = 204; res.end() })\nserver.listen(${port}, '127.0.0.1')\n`)
-      writeFileSync(fakePnpmJs, `process.stderr.write('intentional fake Lighthouse failure\\n')\nprocess.exit(42)\n`)
+      writeFileSync(join(packageDir, 'cli.cjs'), `const assert = require('node:assert/strict')
+assert.ok(process.argv.includes('--chrome-flags=--no-sandbox --disable-dev-shm-usage --headless'))
+assert.ok(process.argv.includes('http://127.0.0.1:${port}/?a=1&b=2'))
+process.stderr.write('intentional fake Lighthouse failure\\n')
+process.exit(42)
+`)
       writeFileSync(configPath, `${JSON.stringify({
         ci: {
           collect: {
-            url: [`http://127.0.0.1:${port}/`],
+            url: [`http://127.0.0.1:${port}/?a=1&b=2`],
             numberOfRuns: 1,
             startServerCommand: `"${process.execPath}" "${serverScript}"`,
             startServerReadyTimeout: 5000,
-            settings: { chromeFlags: '--no-sandbox' },
+            settings: { chromeFlags: '--no-sandbox --disable-dev-shm-usage' },
           },
           assert: {
             assertions: {
@@ -229,27 +238,18 @@ describe('Lighthouse budget runner contract', () => {
         },
       }, null, 2)}\n`)
 
-      if (process.platform === 'win32') {
-        writeFileSync(join(binDir, 'pnpm.cmd'), `@echo off\r\n"${process.execPath}" "${fakePnpmJs}" %*\r\n`)
-      } else {
-        const fakePnpm = join(binDir, 'pnpm')
-        writeFileSync(fakePnpm, `#!/usr/bin/env node\nrequire(${JSON.stringify(fakePnpmJs)})\n`)
-        chmodSync(fakePnpm, 0o755)
-      }
-
       const result = await runNodeScript([
-        resolve('scripts/ci/run-lighthouse-budget.mjs'),
+        runner,
         '--config', configPath,
         '--out-dir', outDir,
-      ], {
-        ...process.env,
-        CHROME_PATH: process.execPath,
-        PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
-      })
+      ], { ...process.env, CHROME_PATH: process.execPath })
 
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('intentional fake Lighthouse failure')
       expect(existsSync(join(outDir, 'budget-summary.json'))).toBe(true)
+      await vi.waitFor(async () => {
+        await expect(fetch("http://127.0.0.1:" + port)).rejects.toThrow()
+      })
     } finally {
       rmSync(tempRoot, { recursive: true, force: true })
     }

@@ -10,7 +10,7 @@
         "http://127.0.0.1:3000/fa/qualification",
         "http://127.0.0.1:3000/fa/about-brand"
       ],
-      "startServerCommand": "NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost pnpm run build && PORT=3000 pnpm run start",
+      "startServerCommand": "pnpm run build && node .next/standalone/server.js",
       "startServerReadyTimeout": 240000,
       "numberOfRuns": 3,
       "settings": {

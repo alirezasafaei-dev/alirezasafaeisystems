@@ -151,7 +151,7 @@ describe('onsite backup contract', () => {
       expect(mode(join(backupRoot, 'daily'))).toBe('700')
       expect(mode(archivePath(backupRoot))).toBe('600')
     }
-  }, 15_000)
+  }, process.platform === 'win32' ? 30_000 : 15_000)
 
   it('fails closed when the required production persistent database is missing', () => {
     const root = createTemporaryDirectory()

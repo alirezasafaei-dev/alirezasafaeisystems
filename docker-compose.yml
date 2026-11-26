@@ -6,15 +6,35 @@ services:
     image: alirezasafaeisystems:local
     ports:
       - "3000:3000"
-    env_file:
-      - .env.example
+    env_file: &runtime-env
+      - path: ${ASDEV_RUNTIME_ENV_FILE:?Set ASDEV_RUNTIME_ENV_FILE to a protected runtime env file outside the repository}
+        required: true
     environment:
       NODE_ENV: production
       PORT: 3000
+      RUNTIME_ENV_VALIDATION_MODE: container
+    volumes:
+      - asdev_data:/var/lib/my-portfolio
     restart: unless-stopped
+    command: ["sh", "-ec", "node scripts/validate-runtime-env.mjs && exec node server.js"]
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  db-migrate:
+    profiles: [maintenance]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: db-migrate
+    env_file: *runtime-env
+    environment:
+      RUNTIME_ENV_VALIDATION_MODE: container
+    volumes:
+      - asdev_data:/var/lib/my-portfolio
+
+volumes:
+  asdev_data:
